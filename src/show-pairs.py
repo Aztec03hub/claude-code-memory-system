@@ -17,6 +17,10 @@ import glob
 import json
 import os
 import re
+import sys
+
+sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
+import state_paths  # noqa: E402
 
 D = os.path.expanduser("~/.claude/projects/-home-plafayette/memory/")
 PRE = ("feedback_", "project_", "reference_", "user_")
@@ -46,9 +50,9 @@ def corpus():
 
 
 def open_pairs():
-    rows = [json.loads(l) for l in open(D + ".index/supersede-pending.jsonl") if l.strip()]
+    rows = [json.loads(l) for l in open(os.path.join(state_paths.STATE_DIR, "supersede-pending.jsonl")) if l.strip()]
     dec = {json.loads(l)["pair_id"]
-           for l in open(D + ".index/supersede-decided.jsonl") if l.strip()}
+           for l in open(os.path.join(state_paths.STATE_DIR, "supersede-decided.jsonl")) if l.strip()}
     latest = {}
     for r in rows:
         latest[r["pair_id"]] = r

@@ -12,4 +12,3 @@ src/loaded-tier.config.json
 # Never: the key itself, and anything the running system derives.
 *.key
 .gemini-key
-.index/

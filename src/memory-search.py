@@ -8,7 +8,7 @@ WHY THIS EXISTS
 
     This hook searches the whole corpus lexically on each prompt and injects the few
     memories that bear on it. Files stay the source of truth; the index is derived and
-    disposable (delete .index/ and it rebuilds).
+    disposable (delete the index files in the state directory and they rebuild).
 
 WHY LEXICAL AND NOT EMBEDDINGS
     pond's working paper (1,126 real calls, 63 days, blinded A/B): fts 61% vs vector 37%.
@@ -38,9 +38,10 @@ import time
 
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
 import organ_health   # noqa: E402  (sibling module, shared with memory-curator.py)
+import state_paths    # noqa: E402  (sibling module: the one place the state directory is resolved)
 
 MEMORY_DIR = os.path.expanduser("~/.claude/projects/-home-plafayette/memory")
-INDEX_DIR = os.path.join(MEMORY_DIR, ".index")
+INDEX_DIR = state_paths.STATE_DIR   # ~/.claude/state/memory-curator; was <memory-dir>/.index/ until 2026-10-22
 organ_health.configure(INDEX_DIR)
 DB_PATH = os.path.join(INDEX_DIR, "memories.db")
 LOG_PATH = os.path.join(INDEX_DIR, "recall.log")

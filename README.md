@@ -45,7 +45,7 @@ PHIL-LOCKED rule ("never use em-dashes") lived only in the unloaded tier and was
 for an entire session because nothing could surface it.
 
 **Markdown files remain the single source of truth.** Everything here is derived and
-disposable: delete `.index/` and it rebuilds.
+disposable: delete `memories.db` in the state directory and it rebuilds.
 
 ---
 
@@ -140,7 +140,7 @@ exhausted. Further gains need a wider net, not better ranking.
 The index guard lives with the data it guards, not here:
 `<memory-dir>/check-memory-index.py` plus its `test_index_guard.py`.
 
-State lives under `<memory-dir>/.index/`:
+State lives under `~/.claude/state/memory-curator/` (the state directory, set in `src/state_paths.py`; `CLAUDE_MEMORY_STATE_DIR` overrides it). It belongs to no project, so it exists whichever folder a session starts in, and it survives reboots. Until 2026-10-22 it was `<memory-dir>/.index/`; that path is now a symlink to the state directory, kept so a forgotten reader still works. File names did not change:
 
 | file | what | recoverable? |
 |---|---|---|
@@ -156,7 +156,7 @@ State lives under `<memory-dir>/.index/`:
 | `curator-notes.md` | what the curator has learned | no |
 | `errors.log` | recorded faults | low value |
 | `recall.log`, `seen/`, `pending/` | scratch | disposable |
-| `/tmp/claude-memory-curator.live` | live progress | disposable by design |
+| `claude-memory-curator.live` | live progress, one line per event with date, 12-hour time with seconds and zone (`2026-10-22 02:41:23 PM CDT pid=...`) | kept across reboots, auto-trimmed to about 200 KB past 1 MB |
 
 Five hook entries in `~/.claude/settings.json` (backups as `settings.json.bak-*`):
 `UserPromptSubmit` retrieves, `Stop` records and triggers, `SessionStart` surfaces organ
@@ -499,9 +499,9 @@ measures whether retrieval helped. It is what everything else has to beat.
 
 ```bash
 python3 ~/claude_projects/memory-system/src/memory-curator.py live
-tail -f /tmp/claude-memory-curator.live
-tail -20 <memory-dir>/.index/errors.log
-tail -5  <memory-dir>/.index/recall.log
+tail -f ~/.claude/state/memory-curator/claude-memory-curator.live
+tail -20 ~/.claude/state/memory-curator/errors.log
+tail -5  ~/.claude/state/memory-curator/recall.log
 ```
 
 `live` reports whether the lock is HELD or FREE, which distinguishes a run that is working
@@ -509,8 +509,9 @@ from one that is stuck.
 
 ## Rollback
 
-Remove the `memory-search.py` entries from `~/.claude/settings.json` and `rm -rf
-<memory-dir>/.index/`.
+Remove the `memory-search.py` entries from `~/.claude/settings.json` and remove the state directory
+(`~/.claude/state/memory-curator/` and the `.index` symlink). Back it up first: it holds the
+raw evidence the curator learned from.
 
 That leaves the corpus untouched with one exception: memories the `propose` organ wrote.
 Those are real files and they survive. Find every one of them with:

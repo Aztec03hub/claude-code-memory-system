@@ -67,7 +67,7 @@ already a hand-written relevance summary - it is the best single field to rank a
 Files authoritative, index derived, injection capped, failure silent.
 
 1. **Index**: one SQLite FTS5 table built from the 553 files, stored at
-   `<memory-dir>/.index/memories.db`. Rebuilt when any source file is newer than the DB.
+   `<state-dir>/memories.db` (`~/.claude/state/memory-curator/`; it was `<memory-dir>/.index/` when this plan was written). Rebuilt when any source file is newer than the DB.
    Deletable at any time; it regenerates.
 2. **Retrieve**: on `UserPromptSubmit`, take the prompt, reduce it to content terms, run an FTS5
    `MATCH` ranked by `bm25()`, take top-K.
@@ -169,7 +169,7 @@ neither is one never shown to pass:
 
 - None to install. `python3` + stdlib `sqlite3` with FTS5, both verified present.
 - `~/.claude/hooks/` exists (already holds `bash-write-guard.py`, `subagent-pane-third-width.sh`).
-- Add `.index/` to any future ignore rules for the memory dir; the DB is a build artifact.
+- The index lives in the state directory, outside the memory dir, so no ignore rule is needed; the DB is a build artifact.
 
 ## Risks & Open Questions
 
@@ -188,7 +188,7 @@ neither is one never shown to pass:
 2. **`SessionStart` no-op in v1** - agreed, or do you want it injecting the memories that fall
    past the 200-line cut immediately?
 3. **Project-scoped first**, promote to global once proven - or go global now?
-4. Should the hook log what it injected (to `<memory-dir>/.index/recall.log`) so we can audit
+4. Should the hook log what it injected (to `<state-dir>/recall.log`) so we can audit
    whether retrieval was useful, rather than judging by feel?
 
 ## Success Criteria
@@ -205,5 +205,5 @@ neither is one never shown to pass:
 ## Rollback
 
 `rm /home/plafayette/claude_projects/.claude/settings.json` (or delete the two hook entries) and
-`rm -rf <memory-dir>/.index/`. No memory file is ever written by this hook, so the corpus cannot
+`rm -rf` the state directory (back it up first). No memory file is ever written by this hook, so the corpus cannot
 be damaged by it.

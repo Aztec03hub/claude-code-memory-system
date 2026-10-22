@@ -30,6 +30,9 @@ import os
 import sqlite3
 import sys
 
+sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
+import state_paths  # noqa: E402
+
 SRC = os.path.dirname(os.path.abspath(__file__))
 DOCS = os.path.join(os.path.dirname(SRC), "docs")
 BAND_LO, BAND_HI = 4, 50
@@ -69,7 +72,7 @@ def main():
     d2q = {}
     try:
         d2q = json.load(open(os.path.join(
-            os.path.expanduser("~/.claude/projects/-home-plafayette/memory/.index"),
+            state_paths.STATE_DIR,
             "doc2query.json")))
     except OSError:
         pass

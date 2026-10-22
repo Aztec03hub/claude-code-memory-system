@@ -38,9 +38,10 @@ import urllib.request
 
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
 import organ_health   # noqa: E402  (sibling module; see its docstring for why it is shared)
+import state_paths    # noqa: E402  (sibling module: the one place the state directory is resolved)
 
 MEMORY_DIR = os.path.expanduser("~/.claude/projects/-home-plafayette/memory")
-INDEX_DIR = os.path.join(MEMORY_DIR, ".index")
+INDEX_DIR = state_paths.STATE_DIR   # ~/.claude/state/memory-curator; was <memory-dir>/.index/ until 2026-10-22
 organ_health.configure(INDEX_DIR)
 TURNS_PATH = os.path.join(INDEX_DIR, "turns.jsonl")
 LABELS_PATH = os.path.join(INDEX_DIR, "labels.jsonl")
@@ -208,23 +209,25 @@ def judgeable(turns, done):
     return [t for t in turns if turn_key(t) not in done and t.get("injected")]
 
 
-LIVE_PATH = "/tmp/claude-memory-curator.live"
+LIVE_PATH = state_paths.LIVE_PATH
 
 
 def live(msg):
     """Real-time progress for in-flight runs, readable at any moment.
 
     A judge run is detached and its stdout goes to /dev/null, so without this there is no
-    way to tell a slow run from a hung one from a crashed one. Lives in /tmp on purpose:
-    it is diagnostic breadcrumbs, not data, and losing it on reboot costs nothing.
-    Tagged with pid because several runs can exist at once on a busy machine.
+    way to tell a slow run from a hung one from a crashed one. Kept in the state directory
+    (not /tmp) so it survives a reboot: it is the only record of what a run did.
+    Each line carries the date, 12-hour time with seconds and zone (now.sh's format), and the
+    pid because several runs can exist at once on a busy machine.
     """
     try:
+        os.makedirs(os.path.dirname(LIVE_PATH), exist_ok=True)
         with open(LIVE_PATH, "a", encoding="utf-8") as fh:
             fcntl.flock(fh.fileno(), fcntl.LOCK_EX)
             try:
                 fh.write("%s pid=%-7d %s\n"
-                         % (time.strftime("%H:%M:%S"), os.getpid(), msg))
+                         % (state_paths.stamp(), os.getpid(), msg))
                 fh.flush()
             finally:
                 fcntl.flock(fh.fileno(), fcntl.LOCK_UN)
