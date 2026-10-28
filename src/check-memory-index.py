@@ -445,11 +445,11 @@ def hook() -> None:
                "  %s Demote entries to MEMORY-FULL.md (which is NOT capped and is the "
                "complete index, so a demoted entry stays reachable - it is already listed "
                "there, duplication across tiers is correct by design).\n"
-               "  Full report: python3 %s"
+               "  Full report: CLAUDE_MEMORY_DIR=%s python3 %s"
                % ("OVER THE LOAD LIMIT:" if hard else "approaching the load limit:",
                   " and ".join(over),
                   "Fix this before ending the turn." if hard else "Do not add more entries.",
-                  __file__))
+                  MEM, __file__))
     _emit(out)
 
 
