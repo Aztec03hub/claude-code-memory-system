@@ -34,7 +34,10 @@ import sys
 MEM = pathlib.Path(os.environ.get("CLAUDE_MEMORY_DIR")
                    or pathlib.Path(__file__).resolve().parent).expanduser().resolve()
 LOADED, FULL = MEM / "MEMORY.md", MEM / "MEMORY-FULL.md"
-LINK = re.compile(r"^- \[([^\]]*)\]\(([^)]+)\)(.*)$", re.M)
+# The label is greedy, so it ends at the LAST `](x.md)`: a hook may quote brackets
+# (`GW-[0-9]+`), and stopping at the first `]` once left such a line unparsed, so the
+# orphan sweep re-appended it on every write (17 copies, 2026-10-30).
+LINK = re.compile(r"^- \[(.*)\]\(([^()\s]+\.md)\)(.*)$", re.M)
 
 # The load limits, and the budgets that leave room for the next few memories. These are
 # module-level because THREE callers need the same numbers: main(), the PostToolUse hook
@@ -101,7 +104,7 @@ def sync(on_disk: set[str], full: dict[str, str], loaded: dict[str, str]) -> int
     added = []
     for fname in missing:
         if fname in loaded:
-            title = re.search(r"^- \[([^\]]*)\]\(%s\)" % re.escape(fname),
+            title = re.search(r"^- \[(.*)\]\(%s\)" % re.escape(fname),
                               LOADED.read_text(), re.M)
             line = f"- [{title.group(1)}]({fname}) - {loaded[fname]}" if title else None
         else:

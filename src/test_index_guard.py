@@ -118,6 +118,15 @@ def main() -> int:
     assert run(d, str(d / "feedback_brand_new_lesson.md")) == "", "second pass must be silent"
     assert full_index(d) == before, "must not append a duplicate line"
 
+    # Idempotent even when the hook text holds brackets. A description quoting a regex
+    # (`GW-[0-9]+`) once made the line unparseable, so every write appended it again:
+    # 17 copies of one memory in MEMORY-FULL.md on 2026-10-30.
+    d = case(5, 20, memories=[("reference_bracket_desc", "grab `GW-[0-9]+` from it")])
+    run(d, str(d / "reference_bracket_desc.md"))
+    run(d, str(d / "reference_bracket_desc.md"))
+    n = full_index(d).count("(reference_bracket_desc.md)")
+    assert n == 1, f"a bracketed hook must be indexed once, found {n} lines"
+
     # It must repair an orphan even when the write was to a DIFFERENT memory, because the
     # orphan may have been created by something that never triggers a hook at all.
     d = case(5, 20, memories=[("feedback_one", "desc one"), ("feedback_two", "desc two")])
