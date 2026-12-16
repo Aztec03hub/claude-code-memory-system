@@ -1087,6 +1087,9 @@ def is_harness_turn(label_row, turns_per_session=None):
     return turns_per_session.get(label_row.get("session") or "?", 99) <= 2
 
 
+SUPPRESS_MIN_INJECTIONS = 10
+
+
 def _tune(args):
     if True:
         labels = read_jsonl(LABELS_PATH, dedupe_key=turn_key)
@@ -1135,10 +1138,15 @@ def _tune(args):
                 weights[name] = w
                 changed.append((name, w, st))
 
+        # Chronic zero-use: injected >= 10 times and never used. memory-search skips these.
+        # The .md file is untouched; re-running tune un-suppresses one that starts to get used.
+        suppressed = sorted(n for n, st in stat.items()
+                            if st["n"] >= SUPPRESS_MIN_INJECTIONS and st["used"] == 0)
         payload = {"generated": time.strftime("%Y-%m-%dT%H:%M:%S"),
                    "min_evidence": MIN_EVIDENCE,
                    "floor": W_FLOOR, "ceil": W_CEIL,
-                   "weights": weights}
+                   "weights": weights,
+                   "suppressed": suppressed}
         if args.apply:
             tmp = "%s.tmp.%d" % (WEIGHTS_PATH, os.getpid())
             with open(tmp, "w", encoding="utf-8") as fh:
@@ -1149,6 +1157,7 @@ def _tune(args):
               "   weighted: %d"
               % (len(labels), skipped_harness, MIN_EVIDENCE,
                  sum(1 for st in stat.values() if st["n"] >= MIN_EVIDENCE), len(weights)))
+        print("suppressed (>=%d injections, 0 used): %d" % (SUPPRESS_MIN_INJECTIONS, len(suppressed)))
         for name, w, st in sorted(changed, key=lambda x: x[1])[:14]:
             arrow = "DOWN" if w < 1 else "UP  "
             print("  %s %.3f  used %d/%d%s  %s"
