@@ -1887,6 +1887,13 @@ def _propose(args):
             print("  HOT (%.2f): %s  [--dry, not written]" % (rec["heat"], rec["name"]))
         write_rollup()
         return 0
+    # Phil, ASK-1842 (2026-12-16): unattended auto-writes are PAUSED while the backlog is open.
+    # Hot proposals wait for `approve <pid> create`. MEMORY_AUTO_CREATE=1 turns the old behaviour back on.
+    if os.environ.get("MEMORY_AUTO_CREATE") != "1":
+        for rec in hot:
+            print("  HOT (%.2f): %s  [auto-create paused, awaiting `approve`]" % (rec["heat"], rec["name"]))
+        write_rollup()
+        return 0
     wrote = 0
     for rec in hot:
         print("  HOT (%.2f): %s" % (rec["heat"], rec["name"]))
