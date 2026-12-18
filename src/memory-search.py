@@ -934,11 +934,16 @@ def log(query, hits, ms):
         pass
 
 
-HOOK_DEADLINE = float(os.environ.get("MEMORY_HOOK_DEADLINE") or 8.0)   # host kills the hook at 10 s
+try:
+    HOOK_DEADLINE = float(os.environ.get("MEMORY_HOOK_DEADLINE") or 8.0)   # host kills UserPromptSubmit at 10 s
+except ValueError:
+    HOOK_DEADLINE = 8.0
+_EVENT = "?"
 
 
 def _deadline_hit():
-    log("TIMEOUT deadline=%.1fs" % HOOK_DEADLINE, [], int(HOOK_DEADLINE * 1000))
+    threading.Timer(0.5, os._exit, (0,)).start()   # the log below can block on flock or a stalled disk
+    log("TIMEOUT event=%s deadline=%.1fs" % (_EVENT, HOOK_DEADLINE), [], int(HOOK_DEADLINE * 1000))
     os._exit(0)   # a thread, not signal.alarm: alarm cannot interrupt a blocked sqlite or C call
 
 
@@ -956,6 +961,8 @@ def run_hook():
 def main():
     data = json.load(sys.stdin)
     event = data.get("hook_event_name", "")
+    global _EVENT
+    _EVENT = event
 
     # SessionStart is registered but deliberately silent in v1: stock auto-memory already
     # loads MEMORY.md at startup AND after compaction, so injecting here would duplicate

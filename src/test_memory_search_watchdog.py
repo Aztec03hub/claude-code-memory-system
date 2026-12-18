@@ -6,6 +6,7 @@ temp memory dir. Never touches ~/.claude.
 
     python3 test_memory_search_watchdog.py
 """
+import fcntl
 import json
 import os
 import subprocess
@@ -24,9 +25,13 @@ ms = importlib.util.module_from_spec(spec); spec.loader.exec_module(ms)
 ms.MEMORY_DIR = sys.argv[2]
 if sys.argv[3] == "stall":
     ms.search = lambda *a, **k: time.sleep(30)
+if sys.argv[3] == "raise":
+    def boom(*a, **k): raise RuntimeError("search exploded")
+    ms.search = boom
+hook = ms.run_hook   # a missing entry point must fail loudly, not be swallowed below
 try:
-    ms.run_hook()
-except BaseException:
+    hook()
+except Exception:   # like __main__: the hook's own errors never escape (they are logged by oops)
     pass
 sys.exit(0)
 """
@@ -52,7 +57,10 @@ class T(unittest.TestCase):
         return p, time.time() - t0
 
     def lines(self):
-        return open(self.log).read().splitlines() if os.path.exists(self.log) else []
+        if not os.path.exists(self.log):
+            return []
+        with open(self.log) as fh:
+            return fh.read().splitlines()
 
     def test_stall_exits_zero_silently_and_logs_timeout(self):
         p, secs = self.run_hook("stall")
@@ -61,8 +69,33 @@ class T(unittest.TestCase):
         self.assertEqual(p.stdout, "")
         lines = self.lines()
         self.assertEqual(len(lines), 1, lines)
-        self.assertIn("TIMEOUT", lines[0])
+        self.assertIn("TIMEOUT event=UserPromptSubmit", lines[0])
         self.assertTrue(lines[0].endswith("hits=-"), lines[0])
+
+    def test_search_exception_logs_one_cut_line(self):
+        p, _ = self.run_hook("raise")
+        self.assertEqual(p.returncode, 0)
+        self.assertEqual(p.stdout, "")
+        lines = self.lines()
+        self.assertEqual(len(lines), 1, lines)
+        self.assertIn("q=CUT", lines[0])
+
+    def test_blocked_log_write_still_exits_zero(self):
+        with open(self.log, "a") as held:
+            fcntl.flock(held.fileno(), fcntl.LOCK_EX)   # another open file description holds recall.log
+            p, secs = self.run_hook("stall")
+        self.assertEqual(p.returncode, 0)
+        self.assertLess(secs, 3)
+        self.assertEqual(p.stdout, "")
+
+    def test_bad_deadline_env_falls_back(self):
+        env = dict(os.environ, MEMORY_HOOK_DEADLINE="abc", CLAUDE_MEMORY_STATE_DIR=self.state)
+        p = subprocess.run([sys.executable, "-c", "import importlib.util as u,sys;"
+                            "s=u.spec_from_file_location('m',sys.argv[1]);m=u.module_from_spec(s);"
+                            "s.loader.exec_module(m);print(m.HOOK_DEADLINE)",
+                            os.path.join(HERE, "memory-search.py")],
+                           capture_output=True, text=True, env=env, timeout=20)
+        self.assertEqual(p.stdout.strip(), "8.0", p.stderr)
 
     def test_normal_run_logs_one_normal_line(self):
         p, secs = self.run_hook("normal")
