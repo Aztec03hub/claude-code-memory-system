@@ -34,6 +34,7 @@ import re
 import random
 import sqlite3
 import sys
+import threading
 import time
 
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
@@ -933,6 +934,25 @@ def log(query, hits, ms):
         pass
 
 
+HOOK_DEADLINE = float(os.environ.get("MEMORY_HOOK_DEADLINE") or 8.0)   # host kills the hook at 10 s
+
+
+def _deadline_hit():
+    log("TIMEOUT deadline=%.1fs" % HOOK_DEADLINE, [], int(HOOK_DEADLINE * 1000))
+    os._exit(0)   # a thread, not signal.alarm: alarm cannot interrupt a blocked sqlite or C call
+
+
+def run_hook():
+    wd = threading.Timer(HOOK_DEADLINE, _deadline_hit)
+    wd.daemon = True
+    wd.start()
+    try:
+        main()
+    finally:
+        wd.cancel()
+    # ponytail: if the deadline fires mid-write of the final stdout, the line can be cut; the render is one write, so the window is tiny
+
+
 def main():
     data = json.load(sys.stdin)
     event = data.get("hook_event_name", "")
@@ -1147,15 +1167,21 @@ def main():
     files = source_files()
     if not files:
         return
-    ensure_fresh(files)
     is_sub = bool(data.get("agent_id"))
-    if is_sub:   # lexical top-1 only: no Gemini latency, ~450 chars injected
-        hits = search(query, terms, raw_prompt=prompt, cwd=data.get("cwd"),
-                      top_k=1, allow_rerank=False)
-    else:
-        hits = search(query, terms, raw_prompt=prompt, cwd=data.get("cwd"))
-    ms = int((time.time() - t0) * 1000)
-    log("src=%s %s" % (data.get("source", "?"), query), hits, ms)
+    hits = None
+    try:
+        ensure_fresh(files)
+        if is_sub:   # lexical top-1 only: no Gemini latency, ~450 chars injected
+            hits = search(query, terms, raw_prompt=prompt, cwd=data.get("cwd"),
+                          top_k=1, allow_rerank=False)
+        else:
+            hits = search(query, terms, raw_prompt=prompt, cwd=data.get("cwd"))
+        ms = int((time.time() - t0) * 1000)
+        log("src=%s %s" % (data.get("source", "?"), query), hits, ms)
+    finally:
+        if hits is None:   # cut off (exception or exit): the turn must still leave a line
+            log("CUT src=%s %s" % (data.get("source", "?"), query), [],
+                int((time.time() - t0) * 1000))
 
     explored = None
     if hits and not is_sub:
@@ -1191,7 +1217,7 @@ def main():
 
 if __name__ == "__main__":
     try:
-        main()
+        run_hook()
     except BaseException:
         # NEVER propagate: a nonzero exit on UserPromptSubmit erases the user's prompt.
         # But record it -- a hook that fails silently is indistinguishable from a hook
